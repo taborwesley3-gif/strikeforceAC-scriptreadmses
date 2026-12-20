@@ -1,0 +1,1677 @@
+local t = { ScopeLeanInValue = Instance.new("NumberValue") }
+local LocalPlayer = game.Players.LocalPlayer
+local CurrentCamera = game.Workspace.CurrentCamera
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local ReplicatedFirst = game:GetService("ReplicatedFirst")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local Debris = game:GetService("Debris")
+local ClientInitializer = ReplicatedFirst:WaitForChild("ClientInitializer")
+local ClientProcesses = ClientInitializer.ClientProcesses
+local UIRendering = ClientInitializer.UIRendering
+local SoundHandle_m = require(ClientProcesses.SoundHandle)
+local MovementHandler_m = require(ClientProcesses.MovementHandler)
+local ProceduralMovement_m = require(ClientProcesses.MovementHandler.ProceduralMovement)
+local RadarHandle_m = require(
+    UIRendering:WaitForChild("HudFramework"):WaitForChild("Modules"):WaitForChild("RadarHandle")
+)
+local Player = ReplicatedStorage:WaitForChild("Storage"):WaitForChild("Sounds"):WaitForChild(
+    "Player"
+)
+local Modules = ReplicatedStorage:WaitForChild("Modules")
+local ServerSettings_m = require(Modules:WaitForChild("ServerSettings"))
+local PlayerStatus_m = require(Modules:WaitForChild("PlayerStatus"))
+local Assets = ReplicatedStorage:WaitForChild("Assets")
+local Sounds = ReplicatedStorage:WaitForChild("Storage"):WaitForChild("Sounds")
+local ServerUpdateEvents = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild(
+    "ServerUpdateEvents"
+)
+local v4 = ServerUpdateEvents:WaitForChild("RenderBulletHoles")
+local RenderBulletTracers = ServerUpdateEvents:WaitForChild("RenderBulletTracers")
+ServerUpdateEvents:WaitForChild("RoundStarted")
+local GenericPlayerWasKilled = ServerUpdateEvents:WaitForChild("GenericPlayerWasKilled")
+local Parent = script.Parent
+local GetViewmodel_m = require(Parent:WaitForChild("GetViewmodel"))
+local GetEquipment_m = require(Parent:WaitForChild("GetEquipment"))
+local Props = game.Workspace:WaitForChild("Props")
+local Decals = Props:WaitForChild("Decals")
+local GameStatus = ReplicatedStorage:WaitForChild("GameStatus")
+local v7 = 0
+local t_1 = {}
+t_1.Hard = {
+    "Brick",
+    "Cobblestone",
+    "Concrete",
+    "Forcefield",
+    "Glass",
+    "Granite",
+    "Limestone",
+    "Marble",
+    "Neon",
+    "Asphalt",
+    "Basalt",
+    "CrackedLava",
+    "Glacier",
+    "Ice",
+    "Pavement",
+    "Plastic",
+    "Rock",
+    "Salt",
+    "Sandstone",
+    "Slate",
+    "SmoothPlastic",
+    "CeramicTiles",
+    "ClayRoofTiles",
+    "RoofShingles"
+}
+t_1.Soft = {
+    "Leather",
+    "Grass",
+    "LeafyGrass",
+    "Ground",
+    "Mud",
+    "Pebble",
+    "Plaster",
+    "Rubber",
+    "Sand",
+    "Carpet",
+    "Fabric",
+    "Snow",
+    "Cardboard",
+    "Wood",
+    "WoodPlanks"
+}
+t_1.Metal = { "DiamondPlate", "CorrodedMetal", "Metal", "Foil" }
+t_1.Wood = {}
+t_1.Water = { "Water" }
+
+function PlayLocalSoundForMovement(
+    arg1,
+    arg2,
+    arg3,
+    arg4,
+    arg5
+) -- line: 111
+    -- upvalues:
+    --  [1] SoundHandle_m (copy)
+
+    local v8 = nil
+
+    for key, val in arg4 do
+        for _, val_1 in val do
+            if val_1 == arg1 then
+                v8 = key
+                break
+            end
+        end
+
+        if v8 then
+            break
+        end
+    end
+
+    if not v8 then
+        return
+    end
+
+    local children = arg3:FindFirstChild(v8):GetChildren()
+    SoundHandle_m.PlaySoundAtBasePart(
+        arg2,
+        children[math.random(1, #children)],
+        nil,
+        nil,
+        arg5
+    )
+end
+
+function ApplyMultiplier(arg6, arg7) -- line: 128
+    return { arg6[1] * arg7, arg6[2] * arg7 }
+end
+
+function TickWait(arg8) -- line: 132
+    -- upvalues:
+    --  [1] RunService (copy)
+
+    local now = tick()
+
+    repeat
+        RunService.RenderStepped:Wait()
+    until arg8 <= tick() - now
+end
+
+local BulletTracers = Assets:WaitForChild("Caches"):WaitForChild("BulletTracers")
+local BulletTracersOther = Assets:WaitForChild("Caches"):WaitForChild("BulletTracersOther")
+
+function HandleBulletTracerCache(arg9, arg10) -- line: 146
+    -- upvalues:
+    --  [1] Assets (copy)
+    --  [2] BulletTracersOther (copy)
+    --  [3] BulletTracers (copy)
+
+    for _ = 1, arg9 do
+        local v9 = if not arg10 then "BulletTracerPart" else "BulletTracerPartOther"
+        local v10 = Assets.Particles[v9]:Clone()
+        local v11 = arg10 and BulletTracersOther or BulletTracers
+        v10.Parent = v11
+    end
+end
+
+HandleBulletTracerCache(300, true)
+HandleBulletTracerCache(50)
+
+function GetBulletTracerFromCache(arg11) -- line: 156
+    -- upvalues:
+    --  [1] BulletTracersOther (copy)
+    --  [2] BulletTracers (copy)
+    --  [3] Assets (copy)
+
+    local v12 = (arg11 and BulletTracersOther or BulletTracers):FindFirstChild(
+        if not arg11 then "BulletTracerPart" else "BulletTracerPartOther"
+    )
+
+    if not v12 then
+        local v14 = if not arg11 then "BulletTracerPart" else "BulletTracerPartOther"
+        v12 = Assets.Particles[v14]:Clone()
+    end
+
+    return v12
+end
+
+function ReturnBulletTracerFromCache(arg12, arg13) -- line: 165
+    -- upvalues:
+    --  [1] BulletTracersOther (copy)
+    --  [2] BulletTracers (copy)
+
+    arg12.Parent = arg13 and BulletTracersOther or BulletTracers
+end
+
+function RenderBulletTracer(arg14, arg15, arg16, arg17) -- line: 169
+    -- upvalues:
+    --  [1] CurrentCamera (copy)
+    --  [2] RunService (copy)
+    --  [3] TweenService (copy)
+
+    coroutine.wrap(function() -- line: 170
+        -- upvalues:
+        --  [1] arg17 (copy)
+        --  [2] arg16 (copy)
+        --  [3] arg14 (ref)
+        --  [4] CurrentCamera (ref)
+        --  [5] arg15 (copy)
+        --  [6] RunService (ref)
+        --  [7] TweenService (ref)
+
+        local v16 = GetBulletTracerFromCache(arg17)
+        local Beam = v16:FindFirstChild("Beam")
+        local Attachment = v16:FindFirstChild("Attachment")
+
+        if not Beam or not Attachment then
+            v16:Destroy()
+
+            return
+        end
+
+        local v17 = arg16
+
+        if v17 then
+            v17 = arg16:FindFirstChild("BulletTracerAttachment")
+        end
+
+        if arg16 and not v17 then
+            ReturnBulletTracerFromCache(v16, arg17)
+
+            return
+        end
+
+        v16.Parent = game.Workspace
+        local v18 = Vector3.new(0, 0, 0)
+        local v19 = Vector3.new(0, 0, 0)
+
+        local function SetPositions(arg18) -- line: 187
+            -- upvalues:
+            --  [1] arg16 (ref)
+            --  [2] arg14 (ref)
+            --  [3] v17 (copy)
+            --  [4] CurrentCamera (ref)
+            --  [5] arg15 (ref)
+            --  [6] v16 (copy)
+            --  [7] v18 (ref)
+            --  [8] v19 (ref)
+            --  [9] Attachment (copy)
+            --  [10] Beam (copy)
+
+            if arg16 then
+                arg14 = arg16.Position
+                v17.WorldCFrame = arg16.CFrame + CurrentCamera.CFrame.LookVector.Unit * 1.2
+            end
+
+            local v20 = (arg15 - arg14).Unit
+
+            if arg18 then
+                v16.Position = arg14 + v20 * 1.2
+                v18 = arg14 + v20 * 31.2
+                v19 = arg14
+            end
+
+            v20 = v17 or Attachment
+            Beam.Attachment0 = v20
+            Beam.Attachment1 = Attachment
+            local maximum = math.max(30, (v20.WorldPosition - Attachment.WorldPosition).Magnitude)
+            v20 = 1 - 30 / maximum
+            Beam.Transparency = NumberSequence.new(
+                {
+                    NumberSequenceKeypoint.new(0, 1),
+                    NumberSequenceKeypoint.new(v20, 1),
+                    NumberSequenceKeypoint.new(v20 + 5 / maximum, 0),
+                    NumberSequenceKeypoint.new(1 - 2.6 / maximum, 0),
+                    NumberSequenceKeypoint.new(1, 1)
+                }
+            )
+        end
+
+        SetPositions(true)
+        local HeartbeatConnection = nil
+        HeartbeatConnection = RunService.Heartbeat:Connect(function() -- line: 217
+            -- upvalues:
+            --  [1] v16 (copy)
+            --  [2] Beam (copy)
+            --  [3] Attachment (copy)
+            --  [4] arg16 (ref)
+            --  [5] v17 (copy)
+            --  [6] HeartbeatConnection (ref)
+            --  [7] SetPositions (copy)
+
+            if
+                v16.Parent ~= game.Workspace
+                or Beam.Parent ~= v16
+                or Attachment.Parent ~= v16
+                or arg16 and (not arg16.Parent or v17.Parent ~= arg16)
+            then
+                HeartbeatConnection:Disconnect()
+
+                return
+            end
+
+            SetPositions()
+        end)
+        local v23 = (v16.Position - arg15).Magnitude / 2000
+        local v24 = TweenService
+        local tweenInfo = TweenInfo.new(v23, Enum.EasingStyle.Linear)
+        v24:Create(v16, tweenInfo, { Position = arg15 }):Play()
+        TickWait(v23)
+        HeartbeatConnection:Disconnect()
+
+        if v16.Parent == game.Workspace then
+            if Beam.Parent == v16 and Attachment.Parent == v16 then
+                ReturnBulletTracerFromCache(v16, arg17)
+            else
+                v16:Destroy()
+            end
+        end
+    end)()
+end
+
+function CheckIfIsSuppressed(arg19) -- line: 241
+    -- upvalues:
+    --  [1] GetEquipment_m (copy)
+
+    if arg19 == "MP5SD" then
+        return true
+    end
+
+    for _, val_2 in GetEquipment_m.GetEquipmentTable().Equipment do
+        if val_2.Name == arg19 then
+            if val_2.SuppressorOn ~= true then
+                break
+            end
+
+            return true
+        end
+    end
+
+    return false
+end
+
+function RenderFirePartFlash(arg20, arg21) -- line: 257
+    -- upvalues:
+    --  [1] GetEquipment_m (copy)
+
+    local v26 = CheckIfIsSuppressed(arg21)
+    local v27 = GetEquipment_m.GetEquippedEquipmentTable()
+    local v28 = if arg21 ~= "DualBerettas" then if v26 ~= true then arg20.FirePart else arg20.FirePartSuppressed or arg20.FirePart else if (v27.Ammo + 1) % 2 ~= 0 then arg20.FirePartR or (if v26 ~= true then arg20.FirePart else arg20.FirePartSuppressed or arg20.FirePart) else arg20.FirePartL or arg20.FirePartR or (if v26 ~= true then arg20.FirePart else arg20.FirePartSuppressed or arg20.FirePart)
+
+    for _, child in v28.FlashAttachment:GetChildren() do
+        child:Emit(1)
+    end
+
+    for _, child_1 in v28.SmokeAttachment:GetChildren() do
+        child_1:Emit(1)
+    end
+
+    v28.Light.Enabled = true
+    task.delay(0.04, function() -- line: 264
+        -- upvalues:
+        --  [1] v28 (copy)
+
+        if v28 and v28:FindFirstChild("Light") then
+            v28.Light.Enabled = false
+        end
+    end)
+end
+
+local PremadeAttachments = script:WaitForChild("Assets"):WaitForChild("PremadeAttachments")
+
+function GetAttachmentForMaterial(arg22, arg23, arg24, arg25) -- line: 274
+    -- upvalues:
+    --  [1] PremadeAttachments (copy)
+
+    local v29 = PremadeAttachments[arg22]:Clone()
+
+    if arg23 and arg24 then
+        v29.Parent = arg23
+        local v30 = if not arg25 then -90 else 0
+        v29.WorldCFrame = CFrame.new(arg24.Position, arg24.Position + arg24.Normal) * CFrame.Angles(
+            math.rad(v30),
+            0,
+            0
+        )
+    end
+
+    return v29
+end
+
+local function ExecuteHitEffect(arg26, arg27, arg28, arg29) -- line: 283
+    -- upvalues:
+    --  [1] Lighting (copy)
+    --  [2] Decals (copy)
+    --  [3] Debris (copy)
+
+    if arg29 or Lighting:GetAttribute("SETTINGS_Blood") ~= "ON" then
+        return
+    end
+
+    local Part = Instance.new("Part")
+    Part.Size = Vector3.new(0.1, 0.1, 0.1)
+    Part.Transparency = 1
+    Part.CanCollide = false
+    Part.CanQuery = false
+    Part.CanTouch = false
+    Part.Anchored = true
+    Part.Position = arg26.Position
+    Part.Parent = Decals
+
+    if arg28 then
+        if arg27 then
+            local v31 = GetAttachmentForMaterial("Headshot", Part, arg26, arg27)
+            v31.BloodMist:Emit(5)
+            v31.Sparks:Emit(5)
+            v31.Sparks2:Emit(5)
+        else
+            local v32 = GetAttachmentForMaterial("LimbEnter", Part, arg26, arg27)
+            v32.Blood:Emit(3)
+            v32.Blood2:Emit(6)
+            v32.Blood3:Emit(5)
+            v32.BloodMist:Emit(4)
+        end
+    else
+        local v33 = GetAttachmentForMaterial("LimbExit", Part, arg26, arg27)
+        v33.Blood:Emit(3)
+        v33.Blood3:Emit(5)
+        v33.BloodMist:Emit(4)
+    end
+
+    Debris:AddItem(Part, 2.5)
+end
+
+function RenderBulletHoles(arg30, arg31, arg32) -- line: 320
+    -- upvalues:
+    --  [1] LocalPlayer (copy)
+    --  [2] Props (copy)
+    --  [3] Players (copy)
+    --  [4] ExecuteHitEffect (copy)
+    --  [5] Assets (copy)
+    --  [6] Decals (copy)
+    --  [7] Sounds (copy)
+    --  [8] t_1 (copy)
+    --  [9] Debris (copy)
+
+    if typeof(arg30) ~= "table" then
+        return
+    end
+
+    local v34 = 0
+
+    for _, val_3 in arg30 do
+        if typeof(val_3) == "table" and val_3.Penetration == 0 then
+            v34 += 1
+        end
+    end
+
+    local v35 = v34 > 0 and 1 / v34 or 1
+    v34 = LocalPlayer.Character
+    local v42
+
+    for key_6, val_4 in arg30 do
+        if typeof(key_6) == "number" and typeof(val_4) == "table" then
+            local v36 = val_4.Instance
+
+            if
+                typeof(v36) == "Instance"
+                and v36.Parent
+                and v36:GetAttribute("WoodWindow") ~= true
+                and v36:GetAttribute("MetalGrate") ~= true
+            then
+                local v37 = key_6 % 2 == 1
+                local v38 = v36.Name == "HeadHitbox" or v36.Name == "Head"
+                local v39 = v36:IsDescendantOf(Props) or v38
+                local v40 = nil
+
+                if not v39 or v38 then
+                    local Model = v36:FindFirstAncestorOfClass("Model")
+
+                    if Model then
+                        v40 = Players:GetPlayerFromCharacter(Model)
+                    end
+                end
+
+                local Model_1 = v36:FindFirstAncestorWhichIsA("Model")
+
+                if
+                    v38
+                    and v34
+                    and not v36:IsDescendantOf(v34)
+                    and game.Workspace:GetServerTimeNow() - (Model_1:GetAttribute("SpawnedAt") or 0) > 3.2
+                then
+                    ExecuteHitEffect(val_4, true, v37, arg31)
+                end
+
+                if not v39 and v40 then
+                    v39 = true
+
+                    if
+                        v40 ~= LocalPlayer
+                        and game.Workspace:GetServerTimeNow() - (Model_1:GetAttribute("SpawnedAt") or 0) > 3.2
+                    then
+                        ExecuteHitEffect(val_4, false, v37, arg31)
+                    end
+                end
+
+                if Model_1 and Model_1:FindFirstChildWhichIsA("Humanoid") then
+                    v39 = true
+                end
+
+                if (arg31 or arg32 ~= LocalPlayer) and not v39 then
+                    local v41 = val_4.IsMelee == true and Assets.Textures.SlashMark:Clone() or Assets.Textures.BulletHole:Clone()
+                    v40 = val_4.Position + val_4.Normal / 150
+                    v38 = val_4.Position - val_4.Normal
+
+                    if val_4.IsMelee and math.abs(val_4.Normal.Y) > 0.9 then
+                        v37 = workspace.CurrentCamera.CFrame.LookVector
+                        v42 = CFrame.lookAt(v40, v38, Vector3.new(v37.X, 0, v37.Z).Unit)
+                    else
+                        v42 = CFrame.lookAt(v40, v38)
+                    end
+
+                    v41.CFrame = v42 * CFrame.Angles(
+                        1.5707963267948966,
+                        math.rad((math.random(-15, -5))),
+                        0
+                    )
+                    v41.Parent = Decals
+                    PlayLocalSoundForMovement(
+                        val_4.Material.Name,
+                        v41,
+                        Sounds.Impact,
+                        t_1,
+                        v35
+                    )
+                    v42 = GetAttachmentForMaterial("DefaultSurface")
+                    v42.WorldCFrame = CFrame.new(val_4.Position, val_4.Position + val_4.Normal)
+                    v42.Parent = v41
+                    v42.Debris:Emit(14)
+                    v42.Smoke:Emit(4)
+                    v42.Smoke2:Emit(4)
+                    v42.Smoke3:Emit(4)
+                    Debris:AddItem(v41, 30)
+                end
+            end
+        end
+    end
+end
+
+function DecimalRandom(arg33, arg34) -- line: 529
+    return math.random(arg33 * 10000, arg34 * 10000) / 10000
+end
+
+local t_9 = {
+    Enum.HumanoidStateType.Jumping,
+    Enum.HumanoidStateType.Flying,
+    Enum.HumanoidStateType.Freefall,
+    Enum.HumanoidStateType.FallingDown,
+    Enum.HumanoidStateType.Landed,
+    Enum.HumanoidStateType.Climbing,
+    Enum.HumanoidStateType.PlatformStanding
+}
+
+local _ = function(arg35, arg36, arg37) --[[ GetGroundMovementScale ]] -- line: 545
+    if arg36 <= 0 then
+        return 0, 0
+    end
+
+    local AssemblyLinearVelocity = arg35.AssemblyLinearVelocity
+    local v43 = Vector3.new(AssemblyLinearVelocity.X, 0, AssemblyLinearVelocity.Z).Magnitude / arg36
+    local clampedValue = math.clamp((v43 - 0.34) / 0.6099999999999999, 0, 1)
+
+    if arg37 and v43 <= 0.521 then
+        return clampedValue, v43
+    end
+
+    return clampedValue ^ 0.25, v43
+end
+
+local _ = function(arg38) --[[ AccuracyToSlope ]] -- line: 562
+    return (math.tan((100 - arg38) / 100))
+end
+
+function t.GetMovementAccuracyModifier(
+    arg39,
+    arg40,
+    arg41,
+    _,
+    arg43
+) -- line: 566
+    -- upvalues:
+    --  [1] LocalPlayer (copy)
+    --  [2] ServerSettings_m (copy)
+    --  [3] MovementHandler_m (copy)
+    --  [4] t_9 (copy)
+    --  [5] ProceduralMovement_m (copy)
+    --  [6] t (copy)
+
+    local v44 = arg41
+
+    if not v44 then
+        v44 = typeof(LocalPlayer) ~= "nil" and LocalPlayer or nil
+    end
+
+    if
+        not v44
+        or not v44.Character
+        or not v44.Character:FindFirstChild("HumanoidRootPart")
+        or not v44.Character:FindFirstChild("Humanoid")
+    then
+        return 0
+    end
+
+    local v45 = typeof(arg40) == "number" and arg40 or 100
+    arg40 = v45
+    v45 = v44.Character:GetAttribute("MaxVelocity")
+    local v46 = typeof(v45) == "number" and v45 or 0
+    local v47 = v46
+    v46 = if ServerSettings_m then if typeof(ServerSettings_m.ItemWalkSpeedDivisor) == "number" then if ServerSettings_m.ItemWalkSpeedDivisor == 0 then 1 else ServerSettings_m.ItemWalkSpeedDivisor or 1 else 1 else 1
+    local v48 = MovementHandler_m and MovementHandler_m.CurrentEquipmentSpeed and MovementHandler_m.CurrentEquipmentSpeed[v44] or 0
+    local v49 = typeof(v48) == "number" and v48 / v46 or 0
+    v48 = v49
+    local state = v44.Character.Humanoid:GetState()
+    v49 = if t_9 and table.find(t_9, state) then true else false
+
+    if arg41 then
+        local SERVERFloorMaterial = v44.Character:GetAttribute("SERVER_FloorMaterial")
+
+        if SERVERFloorMaterial then
+            v49 = if SERVERFloorMaterial ~= "Air" then false else true
+        end
+    end
+
+    local v51 = false
+
+    if arg41 and arg41 ~= LocalPlayer then
+        if v44.Character:GetAttribute("SERVER_LadderMaterial") ~= nil then
+            v49 = true
+            v51 = true
+        end
+    elseif ProceduralMovement_m and ProceduralMovement_m.OnLadder then
+        v49 = true
+        v51 = true
+    end
+
+    local v54, v56
+
+    if
+        v49
+        and not v51
+        and arg39
+        and arg39.JumpAccuracy
+        and arg39.JumpInitialAccuracy
+        and arg39.JumpApexAccuracy
+    then
+        local Character = v44.Character
+        local Humanoid = Character.Humanoid
+        local v52 = Character.HumanoidRootPart
+        local v53 = Humanoid.JumpPower
+
+        if not Humanoid.UseJumpPower then
+            v53 = math.sqrt(2 * workspace.Gravity * Humanoid.JumpHeight)
+        end
+
+        v54 = math.abs(v52.AssemblyLinearVelocity.Y)
+        local clampedValue_1 = math.clamp(v54 / math.max(v53, 0.001), 0, 1)
+        v53 = if Character:GetAttribute("Walking") ~= true then false else true
+
+        if v48 <= 0 then
+            v54 = 0
+        else
+            local AssemblyLinearVelocity_1 = v52.AssemblyLinearVelocity
+            local v55 = Vector3.new(AssemblyLinearVelocity_1.X, 0, AssemblyLinearVelocity_1.Z).Magnitude / v48
+            local clampedValue_2 = math.clamp((v55 - 0.34) / 0.6099999999999999, 0, 1)
+            v54 = if v53 and v55 <= 0.521 then clampedValue_2 else clampedValue_2 ^ 0.25
+        end
+
+        v53 = math.tan((100 - arg40) / 100 * v54)
+        v52 = arg39.JumpAccuracy[arg43 or 1] or arg39.JumpAccuracy[1]
+        v54 = math.tan((100 - v52) / 100)
+        v52 = math.tan((100 - arg39.JumpInitialAccuracy) / 100)
+        v56 = math.tan((100 - arg39.JumpApexAccuracy) / 100)
+
+        return math.atan(v53 + v54 + (v56 + (v52 - v56) * clampedValue_1)) + t.ScopeLeanInValue.Value
+    end
+
+    local Velocity = v44.Character.HumanoidRootPart.Velocity
+    v54 = if v49 then v47 ~= 0 and v47 * 1.4 or v48 or Velocity.Magnitude else Velocity.Magnitude
+    v54 = if not arg39 then v54 else if arg39.Name ~= "SSG08" then v54 else if v51 then v54 else Velocity.Magnitude
+    local v57 = v48
+    v57 = if not (v57 <= 0) then v57 else 0.0001
+    local v58 = 0
+    local v59 = arg39 and arg39.Name == "SSG08"
+    local v60 = 0
+    local v62
+
+    if not v49 then
+        v56 = if v44.Character:GetAttribute("Walking") ~= true then false else true
+        local v61
+
+        if v48 <= 0 then
+            v61 = 0
+            v62 = 0
+        else
+            local AssemblyLinearVelocity_2 = v44.Character.HumanoidRootPart.AssemblyLinearVelocity
+            local v63 = Vector3.new(AssemblyLinearVelocity_2.X, 0, AssemblyLinearVelocity_2.Z).Magnitude / v48
+            local clampedValue_3 = math.clamp((v63 - 0.34) / 0.6099999999999999, 0, 1)
+
+            if v56 and v63 <= 0.521 then
+                v61 = clampedValue_3
+                v62 = v63
+            else
+                v61 = clampedValue_3 ^ 0.25
+                v62 = v63
+            end
+        end
+
+        v58 = v61
+        v60 = v62
+    elseif v59 and not v51 then
+        v56 = Vector3.new(Velocity.X, 0, Velocity.Z).Magnitude
+        v62 = if v56 > v57 * 0.34 then v56 / v57 else 0
+        local absoluteValue = math.abs(Velocity.Y)
+        v58 = math.max(v62, if absoluteValue > 0.5 then (absoluteValue - 0.5) / v57 else 0)
+    elseif v54 > v57 * 0.34 then
+        v58 = v54 / v57
+    end
+
+    v59 = (100 - arg40) / 100 * v58
+
+    if v44.Character:GetAttribute("Crouching") then
+        if v49 then
+            v59 *= 0.75
+        else
+            v59 *= 1 - math.clamp((0.95 - v60) / 0.6099999999999999, 0, 1) * 0.25
+        end
+    end
+
+    v59 = if v59 ~= v59 then 0 else if v59 == math.huge then 0 else if v59 ~= -math.huge then v59 else 0
+    v60 = t.ScopeLeanInValue and typeof(t.ScopeLeanInValue.Value) == "number" and t.ScopeLeanInValue.Value or 0
+
+    return v59 + v60
+end
+
+function ReturnRandomSound(arg44) -- line: 685
+    return arg44:GetChildren()[math.random(1, #arg44:GetChildren())]
+end
+
+local v64 = nil
+
+function t.ConnectUpdatePrimaryEquipmentFunctionRunsInARow(arg45) -- line: 691
+    -- upvalues:
+    --  [1] v64 (ref)
+
+    v64 = arg45
+end
+
+local rng = Random.new()
+
+local _ = function(arg46, arg47) --[[ GetSpreadDirection ]] -- line: 697
+    -- upvalues:
+    --  [1] rng (copy)
+
+    local v65 = rng:NextNumber(0, 6.283185307179586)
+    local v66 = rng:NextNumber() * arg47
+    local v67 = math.cos(v65) * v66
+
+    return (arg46.LookVector + arg46.RightVector * v67 + arg46.UpVector * (math.sin(v65) * v66)).Unit
+end
+
+local t_10 = {}
+
+function t.GetFiringInaccuracy(arg48) -- line: 713
+    -- upvalues:
+    --  [1] t_10 (copy)
+    --  [2] LocalPlayer (copy)
+
+    local v68 = t_10[arg48]
+
+    if not v68 or v68.Character ~= LocalPlayer.Character then
+        return 0
+    end
+
+    local clockTime = os.clock()
+
+    return v68.Penalty * 0.1 ^ ((clockTime - v68.ShotTime) / v68.RecoveryTime)
+end
+
+local function RecordFiringInaccuracy(arg49, arg50, arg51, arg52) -- line: 723
+    -- upvalues:
+    --  [1] LocalPlayer (copy)
+    --  [2] t_10 (copy)
+
+    if not arg49.FireInaccuracy then
+        return
+    end
+
+    local Character_1 = LocalPlayer.Character
+
+    if not Character_1 then
+        return
+    end
+
+    local v70 = (if Character_1:GetAttribute("Crouching") ~= true then false else true) and arg49.FireRecoveryCrouch or arg49.FireRecoveryStand
+    local FireRecoveryTransition = arg49.FireRecoveryTransition
+    local v71 = math.clamp(
+        (math.max(arg51 - 1, 0) - FireRecoveryTransition[1]) / (FireRecoveryTransition[2] - FireRecoveryTransition[1]),
+        0,
+        1
+    )
+    local v72 = v70[1] + (v70[2] - v70[1]) * v71
+    v71 = arg49.FireInaccuracy[arg50] or arg49.FireInaccuracy[1]
+    t_10[arg49] = {
+        Character = Character_1,
+        ShotTime = os.clock(),
+        Penalty = arg52 + v71,
+        RecoveryTime = v72
+    }
+end
+
+local function GetAccuracyModeIndex(arg53, arg54, arg55) -- line: 756
+    -- upvalues:
+    --  [1] v7 (ref)
+    --  [2] GetEquipment_m (copy)
+
+    local v74 = arg54
+
+    if typeof(v74) ~= "number" then
+        v74 = table.find(arg53.FireModes, arg54) or 1
+    end
+
+    if
+        arg53.Name == "R8Revolver" and arg55
+        or arg53.CanScope and v7 > 0
+        or arg53.CanScopeZoom and GetEquipment_m.GetAction("IsScopeZoomed")
+    then
+        return 2
+    end
+
+    return v74
+end
+
+function t.GetMovementAccuracyForMode(arg56, arg57) -- line: 777
+    return arg56.MovementAccuracy[arg57] or arg56.MovementAccuracy[1] or 100
+end
+
+t.GetAccuracyModeIndex = GetAccuracyModeIndex
+
+function t.GetRaycast(
+    arg58,
+    arg59,
+    arg60,
+    arg61,
+    arg62
+) -- line: 783
+    -- upvalues:
+    --  [1] GetAccuracyModeIndex (copy)
+    --  [2] v7 (ref)
+    --  [3] GetEquipment_m (copy)
+    --  [4] t (copy)
+    --  [5] RecordFiringInaccuracy (copy)
+    --  [6] v64 (ref)
+    --  [7] GetViewmodel_m (copy)
+    --  [8] RadarHandle_m (copy)
+    --  [9] GameStatus (copy)
+    --  [10] CurrentCamera (copy)
+    --  [11] rng (copy)
+    --  [12] PlayerStatus_m (copy)
+    --  [13] LocalPlayer (copy)
+    --  [14] Props (copy)
+    --  [15] Players (copy)
+    --  [16] Sounds (copy)
+    --  [17] SoundHandle_m (copy)
+
+    local v76 = GetAccuracyModeIndex(arg58, arg60, arg61)
+
+    if arg58.Name == "R8Revolver" and arg61 then
+        v76 = 2
+    end
+
+    if arg58.CanScope and v7 > 0 then
+        v76 = 2
+    end
+
+    v76 = if not GetEquipment_m.GetAction("IsScopeZoomed") then v76 else if not arg58.CanScopeZoom then v76 else 2
+    local v78 = if arg60 ~= "Burst" then arg58.BulletRecoil[arg59] or arg58.BulletRecoil[#arg58.BulletRecoil] else arg58.BurstBulletRecoil[arg59] or arg58.BulletRecoil[arg59] or arg58.BulletRecoil[#arg58.BulletRecoil]
+    local v77 = ApplyMultiplier(
+        v78,
+        arg58.BulletRecoilMultiplier / (if GetEquipment_m.GetAction("IsScopeZoomed") then 3 else 1)
+    )
+    v78 = v76 or 1
+    local v80 = t.GetMovementAccuracyForMode(arg58, v76)
+    local v81 = t.GetMovementAccuracyModifier(
+        arg58,
+        v80,
+        nil,
+        true,
+        v76
+    )
+    local v82 = 0.15 / (arg58.AccurateRange[v76] or 15)
+    local v83 = t.GetFiringInaccuracy(arg58)
+    RecordFiringInaccuracy(arg58, v76 or 1, arg59, v83)
+
+    if v64 then
+        v64(v77)
+    end
+
+    v76 = {}
+    local t_12 = {}
+    local t_13 = {}
+
+    if
+        GetViewmodel_m.GetViewmodelEquipment():FindFirstChild("FirePart")
+        or GetViewmodel_m.GetViewmodelEquipment():FindFirstChild("FirePartL")
+    then
+        RenderFirePartFlash(GetViewmodel_m.GetViewmodelEquipment(), arg58.Name)
+    end
+
+    if arg58.Type == "Primary" or arg58.Type == "Secondary" then
+        RadarHandle_m.ClientSidedEquipmentFired()
+    end
+
+    GameStatus:GetAttribute("Gamemode")
+    local v90
+
+    for index_1 = 1, arg58.ShotgunPelletCount or 1 do
+        local _ = #v76
+        local Position = CurrentCamera.CFrame.Position
+        local v88 = CurrentCamera.CFrame * CFrame.Angles(v77[2], v77[1], 0)
+        local v89 = if arg58.Type ~= "Melee" then 999 else if arg62 ~= "RClick1" then 6 else 4.5
+        local v91 = v82 + math.tan(v81) + v83
+        local v92 = rng:NextNumber(0, 6.283185307179586)
+        local v93 = rng:NextNumber() * v91
+        local v90 = (v88.LookVector + v88.RightVector * (math.cos(v92) * v93) + v88.UpVector * (math.sin(
+            v92
+        ) * v93)).Unit * v89
+
+        if t_13 == {} then
+            table.insert(t_13, { Position, v90 + Position })
+        end
+
+        table.insert(t_12, { Position, v90 })
+        local v95 = 0
+
+        local function BackRayCast(arg63) -- line: 834
+            -- upvalues:
+            --  [1] Position (ref)
+            --  [2] v90 (copy)
+
+            local raycastParams = RaycastParams.new()
+            raycastParams.FilterType = Enum.RaycastFilterType.Include
+            raycastParams.FilterDescendantsInstances = { arg63.Instance }
+            local v96 = Position + v90
+
+            return game.Workspace:Raycast(v96, arg63.Position - v96, raycastParams)
+        end
+
+        local function ForwardRayCast() -- line: 847
+            -- upvalues:
+            --  [1] PlayerStatus_m (ref)
+            --  [2] LocalPlayer (ref)
+            --  [3] CurrentCamera (ref)
+            --  [4] Props (ref)
+            --  [5] Players (ref)
+            --  [6] v76 (copy)
+            --  [7] index_1 (copy)
+            --  [8] Position (ref)
+            --  [9] v90 (copy)
+            --  [10] arg58 (copy)
+            --  [11] Sounds (ref)
+            --  [12] SoundHandle_m (ref)
+            --  [13] v95 (ref)
+            --  [14] BackRayCast (copy)
+            --  [15] ForwardRayCast (copy)
+            --  [16] GetEquipment_m (ref)
+            --  [17] GetViewmodel_m (ref)
+            --  [18] t_13 (copy)
+
+            PlayerStatus_m.GetTeam(LocalPlayer)
+            local raycastParams_1 = RaycastParams.new()
+            local BombsiteASurface = nil
+            local BombsiteBSurface = nil
+            pcall(function() -- line: 851
+                -- upvalues:
+                --  [1] BombsiteASurface (ref)
+                --  [2] BombsiteBSurface (ref)
+
+                BombsiteASurface, BombsiteBSurface = game.Workspace.WorldView.Map.Locations.Zones.BombsiteASurface, game.Workspace.WorldView.Map.Locations.Zones.BombsiteBSurface
+            end)
+
+            if BombsiteASurface then
+                local children_2 = BombsiteASurface:GetChildren()
+
+                if #children_2 > 0 then
+                    raycastParams_1:AddToFilter(children_2)
+                end
+            end
+
+            if BombsiteBSurface then
+                local children_3 = BombsiteBSurface:GetChildren()
+
+                if #children_3 > 0 then
+                    raycastParams_1:AddToFilter(children_3)
+                end
+            end
+
+            raycastParams_1.CollisionGroup = "EquipmentRaycast"
+            raycastParams_1.FilterType = Enum.RaycastFilterType.Exclude
+            raycastParams_1:AddToFilter({ CurrentCamera, LocalPlayer.Character })
+            raycastParams_1:AddToFilter({ BombsiteASurface, BombsiteBSurface })
+            raycastParams_1:AddToFilter({ game.Workspace.WorldView.Map.Clips })
+            pcall(function() -- line: 865
+                -- upvalues:
+                --  [1] raycastParams_1 (copy)
+
+                raycastParams_1:AddToFilter({ game.Workspace.WorldView.Map.Locations.Ladders })
+            end)
+            local PartCollisions = game.Workspace.WorldView.Map.Parts:FindFirstChild(
+                "PartCollisions"
+            )
+
+            if PartCollisions then
+                raycastParams_1:AddToFilter({ PartCollisions })
+            end
+
+            for _, child_2 in Props:GetChildren() do
+                if child_2 ~= Props.Dropped then
+                    raycastParams_1:AddToFilter({ child_2 })
+                end
+            end
+
+            for _, val_5 in Players:GetPlayers() do
+                if val_5.Character then
+                    for _, descendant in val_5.Character:GetDescendants() do
+                        if descendant:IsA("BasePart") and not descendant:GetAttribute("Hitbox") then
+                            raycastParams_1:AddToFilter({ descendant })
+                        end
+                    end
+                end
+            end
+
+            for _, val_6 in v76 do
+                if
+                    val_6.HitPlayerCharacter
+                    and val_6.HitPlayerCharacter[2] == index_1
+                    and val_6.HitPlayerCharacter[1] ~= nil
+                    and val_6.HitPlayerCharacter[1]:IsA("Model")
+                    and val_6.HitPlayerCharacter[1].Parent == game.Workspace
+                then
+                    raycastParams_1:AddToFilter(val_6.HitPlayerCharacter[1])
+                end
+            end
+
+            local raycastResult = game.Workspace:Raycast(Position, v90, raycastParams_1)
+
+            if raycastResult then
+                local v101 = nil
+
+                for _, val_7 in Players:GetPlayers() do
+                    if val_7.Character and raycastResult.Instance:IsDescendantOf(val_7.Character) then
+                        if not (game.Workspace:GetServerTimeNow() - (val_7.Character:GetAttribute(
+                            "SpawnedAt"
+                        ) or 0) > 3.2) then
+                            break
+                        end
+
+                        v101 = val_7.Character
+                        local Status = val_7:FindFirstChild("Status")
+
+                        if not Status then
+                            break
+                        end
+
+                        if
+                            (raycastResult.Instance.Name == "Head" or raycastResult.Instance.Name == "HeadHitbox")
+                            and arg58.Type ~= "Melee"
+                        then
+                            local v102 = if Status.Equipment:GetAttribute("HasHelmet") == true then ReturnRandomSound(
+                                Sounds.Player.HeadshotHelmet
+                            ) else ReturnRandomSound(Sounds.Player.Headshot)
+                            SoundHandle_m.PlayLocalSound(v102, { "Ambience", "Game" })
+                        end
+
+                        SoundHandle_m.PlaySoundAtBasePart(
+                            raycastResult.Instance,
+                            if Status.Equipment:GetAttribute("Armor") > 0 then ReturnRandomSound(
+                                Sounds.Player.ArmorHit
+                            ) else ReturnRandomSound(Sounds.Player.BodyHit)
+                        )
+                        break
+                    end
+                end
+
+                local v103 = v76
+                local t_30 = {
+                    PelletIndex = index_1,
+                    Instance = raycastResult.Instance,
+                    Position = raycastResult.Position,
+                    Normal = raycastResult.Normal,
+                    Origin = Position,
+                    Distance = raycastResult.Distance,
+                    Material = raycastResult.Material,
+                    Penetration = tonumber(v95)
+                }
+                t_30.HitPlayerCharacter = { v101, index_1 }
+                t_30.IsMelee = if arg58.Type ~= "Melee" then false else true
+                table.insert(v103, t_30)
+
+                if arg58.MaximumPenetration > 0 then
+                    v101 = BackRayCast(raycastResult)
+
+                    if v101 then
+                        local v106 = (v101.Position - raycastResult.Position).Magnitude
+
+                        for _, val_8 in Players:GetPlayers() do
+                            if val_8.Character and raycastResult.Instance:IsDescendantOf(
+                                val_8.Character
+                            ) then
+                                v106 /= 3
+                                break
+                            end
+                        end
+
+                        if v95 + v106 <= arg58.MaximumPenetration * 0.8 and #v76 < 5 then
+                            v95 += v106
+                            Position = v101.Position + v90.Unit * 0.01
+                            table.insert(
+                                v76,
+                                {
+                                    PelletIndex = index_1,
+                                    Instance = v101.Instance,
+                                    Position = v101.Position,
+                                    Normal = v101.Normal,
+                                    Distance = v101.Distance,
+                                    Material = v101.Material
+                                }
+                            )
+                            ForwardRayCast()
+                        elseif arg58.Type ~= "Melee" and not CheckIfIsSuppressed(arg58.Name) then
+                            local v107 = GetEquipment_m.GetEquippedEquipmentTable()
+                            local v108 = CheckIfIsSuppressed(arg58.Name)
+                            local v109 = if arg58.Name ~= "DualBerettas" then v108 and GetViewmodel_m.GetViewmodelEquipment().FirePartSuppressed or GetViewmodel_m.GetViewmodelEquipment().FirePart else if (v107.Ammo + 1) % 2 ~= 0 then GetViewmodel_m.GetViewmodelEquipment().FirePartR or v108 and GetViewmodel_m.GetViewmodelEquipment().FirePartSuppressed or GetViewmodel_m.GetViewmodelEquipment().FirePart else GetViewmodel_m.GetViewmodelEquipment().FirePartL or GetViewmodel_m.GetViewmodelEquipment().FirePartR or v108 and GetViewmodel_m.GetViewmodelEquipment().FirePartSuppressed or GetViewmodel_m.GetViewmodelEquipment().FirePart
+                            local Position_1 = v76[#v76].Position
+                            RenderBulletTracer(v109.Position, Position_1, v109)
+                            table.insert(t_13, { v109.Position, Position_1 })
+                        end
+                    elseif arg58.Type ~= "Melee" and not CheckIfIsSuppressed(arg58.Name) then
+                        local v110 = GetEquipment_m.GetEquippedEquipmentTable()
+                        local v111 = CheckIfIsSuppressed(arg58.Name)
+                        local v112 = if arg58.Name ~= "DualBerettas" then v111 and GetViewmodel_m.GetViewmodelEquipment().FirePartSuppressed or GetViewmodel_m.GetViewmodelEquipment().FirePart else if (v110.Ammo + 1) % 2 ~= 0 then GetViewmodel_m.GetViewmodelEquipment().FirePartR or v111 and GetViewmodel_m.GetViewmodelEquipment().FirePartSuppressed or GetViewmodel_m.GetViewmodelEquipment().FirePart else GetViewmodel_m.GetViewmodelEquipment().FirePartL or GetViewmodel_m.GetViewmodelEquipment().FirePartR or v111 and GetViewmodel_m.GetViewmodelEquipment().FirePartSuppressed or GetViewmodel_m.GetViewmodelEquipment().FirePart
+                        local Position_2 = v76[#v76].Position
+                        RenderBulletTracer(v112.Position, Position_2, v112)
+                        table.insert(t_13, { v112.Position, Position_2 })
+                    end
+                end
+            elseif arg58.Type ~= "Melee" and not CheckIfIsSuppressed(arg58.Name) then
+                local v113 = GetEquipment_m.GetEquippedEquipmentTable()
+                local v114 = CheckIfIsSuppressed(arg58.Name)
+                local v115 = if arg58.Name ~= "DualBerettas" then v114 and GetViewmodel_m.GetViewmodelEquipment().FirePartSuppressed or GetViewmodel_m.GetViewmodelEquipment().FirePart else if (v113.Ammo + 1) % 2 ~= 0 then GetViewmodel_m.GetViewmodelEquipment().FirePartR or v114 and GetViewmodel_m.GetViewmodelEquipment().FirePartSuppressed or GetViewmodel_m.GetViewmodelEquipment().FirePart else GetViewmodel_m.GetViewmodelEquipment().FirePartL or GetViewmodel_m.GetViewmodelEquipment().FirePartR or v114 and GetViewmodel_m.GetViewmodelEquipment().FirePartSuppressed or GetViewmodel_m.GetViewmodelEquipment().FirePart
+                RenderBulletTracer(v115.Position, v90 + Position, v115)
+                table.insert(t_13, { v115.Position, v90 + Position })
+            end
+        end
+
+        ForwardRayCast()
+    end
+
+    coroutine.wrap(function() -- line: 998
+        -- upvalues:
+        --  [1] v76 (copy)
+
+        RenderBulletHoles(v76, true)
+    end)()
+    v82 = false
+
+    if #v76 > 0 then
+        local v116 = t_12[1][1]
+        local Position_3 = v76[#v76].Position
+        local raycastParams_2 = RaycastParams.new()
+        raycastParams_2.FilterType = Enum.RaycastFilterType.Include
+        raycastParams_2:AddToFilter({ Props.Effects.SmokeVoxels })
+
+        if game.Workspace:Raycast(v116, Position_3 - v116, raycastParams_2) then
+            v82 = true
+        end
+    end
+
+    local FloorMaterial = nil
+
+    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+        FloorMaterial = LocalPlayer.Character.Humanoid.FloorMaterial
+    end
+
+    local v121 = t_12
+    local v122 = CheckIfIsSuppressed(arg58.Name)
+
+    return { v76, v121, t_13, v122, v82, FloorMaterial, { arg58.CanScope, v7 } }
+end
+
+function t.ScopeLevelChanged(arg64) -- line: 1018
+    -- upvalues:
+    --  [1] v7 (ref)
+
+    v7 = arg64
+end
+
+v4.OnClientEvent:Connect(function(arg65, arg66) -- line: 1022
+    RenderBulletHoles(arg65, false, arg66)
+end)
+local t_33 = { "Primary", "Secondary" }
+
+function FindFirePart(arg67, arg68) -- line: 1031
+    -- upvalues:
+    --  [1] t_33 (copy)
+
+    for _, val_9 in t_33 do
+        local v123 = arg67:FindFirstChild(val_9)
+
+        if v123 then
+            return v123:FindFirstChild(arg68)
+        end
+    end
+end
+
+RenderBulletTracers.OnClientEvent:Connect(function(arg69, arg70, arg71, arg72) -- line: 1040
+    -- upvalues:
+    --  [1] GetViewmodel_m (copy)
+    --  [2] GetEquipment_m (copy)
+
+    if typeof(arg69) ~= "table" then
+        return
+    end
+
+    local function SendAllData(arg73) -- line: 1042
+        -- upvalues:
+        --  [1] arg69 (copy)
+        --  [2] GetViewmodel_m (ref)
+
+        for _, val_10 in arg69 do
+            local v124 = RenderBulletTracer
+            local v125 = val_10[1]
+            v124(v125, val_10[2], arg73, GetViewmodel_m.Focused == nil)
+        end
+    end
+
+    local function ElseOption() -- line: 1047
+        -- upvalues:
+        --  [1] arg70 (copy)
+        --  [2] arg71 (copy)
+        --  [3] arg72 (copy)
+        --  [4] SendAllData (copy)
+
+        local Character_2 = arg70.Character
+
+        if Character_2 then
+            local v128
+
+            if arg71 == "DualBerettas" then
+                v128 = if arg72 % 2 ~= 0 then "FirePartR" else "FirePartL"
+                local v129 = FindFirePart(Character_2, v128)
+
+                if v129 then
+                    SendAllData(v129)
+
+                    return
+                end
+            else
+                v128 = CheckIfIsSuppressed(arg71)
+                local v132 = FindFirePart(
+                    Character_2,
+                    if v128 then "FirePartSuppressed" else "FirePart"
+                )
+
+                if v132 then
+                    SendAllData(v132)
+                end
+            end
+        end
+    end
+
+    if GetViewmodel_m.Focused == arg70 then
+        local v133 = GetEquipment_m.GetEquippedEquipmentTable()
+
+        if v133 then
+            local v134 = CheckIfIsSuppressed(v133.Name)
+            local v135 = if v133.Name ~= "DualBerettas" then v134 and GetViewmodel_m.GetViewmodelEquipment().FirePartSuppressed or GetViewmodel_m.GetViewmodelEquipment().FirePart else if (v133.Ammo + 1) % 2 ~= 0 then GetViewmodel_m.GetViewmodelEquipment().FirePartR or v134 and GetViewmodel_m.GetViewmodelEquipment().FirePartSuppressed or GetViewmodel_m.GetViewmodelEquipment().FirePart else GetViewmodel_m.GetViewmodelEquipment().FirePartL or GetViewmodel_m.GetViewmodelEquipment().FirePartR or v134 and GetViewmodel_m.GetViewmodelEquipment().FirePartSuppressed or GetViewmodel_m.GetViewmodelEquipment().FirePart
+
+            if (v135.Parent:GetPivot().Position - Vector3.new(0, 50000, 0)).Magnitude < 5 then
+                ElseOption()
+
+                return
+            end
+
+            SendAllData(v135)
+            RenderFirePartFlash(GetViewmodel_m.GetViewmodelEquipment(), v133.Name)
+
+            return
+        else
+            ElseOption()
+
+            return
+        end
+    else
+        ElseOption()
+
+        return
+    end
+end)
+GenericPlayerWasKilled.OnClientEvent:Connect(function(arg74, arg75, _, arg77) -- line: 1085
+    -- upvalues:
+    --  [1] LocalPlayer (copy)
+    --  [2] SoundHandle_m (copy)
+    --  [3] Player (copy)
+
+    if arg75 == LocalPlayer and arg74 ~= arg75 then
+        if arg77 == true then
+            SoundHandle_m.PlayLocalSound(Player.Miscellaneous.KillHeadshot, { "Ambience", "Game" })
+
+            return
+        end
+
+        SoundHandle_m.PlayLocalSound(Player.Miscellaneous.Kill, { "Ambience", "Game" })
+    end
+end)
+local t_36 = {}
+local t_37 = { "Primary", "Secondary", "Melee", "Equipment" }
+local Focused = nil
+
+function SetForPlayer(arg78, arg79, arg80) -- line: 1106
+    -- upvalues:
+    --  [1] t_37 (copy)
+    --  [2] GetViewmodel_m (copy)
+    --  [3] LocalPlayer (copy)
+
+    coroutine.wrap(function() -- line: 1107
+        -- upvalues:
+        --  [1] arg80 (ref)
+        --  [2] arg79 (copy)
+        --  [3] t_37 (ref)
+        --  [4] GetViewmodel_m (ref)
+        --  [5] LocalPlayer (ref)
+        --  [6] arg78 (copy)
+
+        if not arg80 then
+            for _, child_3 in arg79:GetChildren() do
+                if
+                    table.find(t_37, child_3.Name)
+                    or string.find(child_3.Name, "Grenade") and child_3:IsA("Model")
+                then
+                    arg80 = child_3
+                end
+            end
+        end
+
+        if not arg80 then
+            return
+        end
+
+        local function ReturnNS(arg81) -- line: 1116
+            local _ = {}
+
+            return NumberSequence.new(
+                { NumberSequenceKeypoint.new(0, arg81), NumberSequenceKeypoint.new(1, arg81) }
+            )
+        end
+
+        local v139 = GetViewmodel_m.Focused or LocalPlayer
+        local v140 = v139 == arg78
+
+        function v139(arg82) --[[ LookForFirePart ]] -- line: 1123
+            -- upvalues:
+            --  [1] arg80 (ref)
+            --  [2] ReturnNS (copy)
+            --  [3] v140 (copy)
+
+            coroutine.wrap(function() -- line: 1124
+                -- upvalues:
+                --  [1] arg80 (ref)
+                --  [2] arg82 (copy)
+                --  [3] ReturnNS (ref)
+                --  [4] v140 (ref)
+
+                if arg80:WaitForChild(arg82, 10) then
+                    pcall(function() -- line: 1126
+                        -- upvalues:
+                        --  [1] arg80 (ref)
+                        --  [2] arg82 (ref)
+                        --  [3] ReturnNS (ref)
+                        --  [4] v140 (ref)
+
+                        if
+                            arg80[arg82]:FindFirstChild("FlashAttachment")
+                            and arg80[arg82]:FindFirstChild("SmokeAttachment")
+                            and arg80[arg82]:FindFirstChild("Light")
+                        then
+                            local v142
+
+                            for _, child_4 in arg80[arg82].FlashAttachment:GetChildren() do
+                                local v141 = ReturnNS
+                                v142 = if not v140 then 0.5 else 0
+                                child_4.Size = v141(v142)
+                            end
+
+                            for _, child_5 in arg80[arg82].SmokeAttachment:GetChildren() do
+                                local v143 = ReturnNS
+                                v142 = if not v140 then 0.55 else 0
+                                child_5.Size = v143(v142)
+                            end
+
+                            local Light = arg80[arg82].Light
+                            Light.Brightness = if not v140 then 0.9 else 0
+                        end
+                    end)
+                end
+            end)()
+        end
+
+        local v145 = "FirePart"
+        coroutine.wrap(function() -- line: 1124
+            -- upvalues:
+            --  [1] arg80 (ref)
+            --  [2] v145 (copy)
+            --  [3] ReturnNS (copy)
+            --  [4] v140 (copy)
+
+            if arg80:WaitForChild(v145, 10) then
+                pcall(function() -- line: 1126
+                    -- upvalues:
+                    --  [1] arg80 (ref)
+                    --  [2] v145 (ref)
+                    --  [3] ReturnNS (ref)
+                    --  [4] v140 (ref)
+
+                    if
+                        arg80[v145]:FindFirstChild("FlashAttachment")
+                        and arg80[v145]:FindFirstChild("SmokeAttachment")
+                        and arg80[v145]:FindFirstChild("Light")
+                    then
+                        local v147
+
+                        for _, child_6 in arg80[v145].FlashAttachment:GetChildren() do
+                            local v146 = ReturnNS
+                            v147 = if not v140 then 0.5 else 0
+                            child_6.Size = v146(v147)
+                        end
+
+                        for _, child_7 in arg80[v145].SmokeAttachment:GetChildren() do
+                            local v148 = ReturnNS
+                            v147 = if not v140 then 0.55 else 0
+                            child_7.Size = v148(v147)
+                        end
+
+                        local Light_1 = arg80[v145].Light
+                        Light_1.Brightness = if not v140 then 0.9 else 0
+                    end
+                end)
+            end
+        end)()
+        local v150 = "FirePartR"
+        coroutine.wrap(function() -- line: 1124
+            -- upvalues:
+            --  [1] arg80 (ref)
+            --  [2] v150 (copy)
+            --  [3] ReturnNS (copy)
+            --  [4] v140 (copy)
+
+            if arg80:WaitForChild(v150, 10) then
+                pcall(function() -- line: 1126
+                    -- upvalues:
+                    --  [1] arg80 (ref)
+                    --  [2] v150 (ref)
+                    --  [3] ReturnNS (ref)
+                    --  [4] v140 (ref)
+
+                    if
+                        arg80[v150]:FindFirstChild("FlashAttachment")
+                        and arg80[v150]:FindFirstChild("SmokeAttachment")
+                        and arg80[v150]:FindFirstChild("Light")
+                    then
+                        local v152
+
+                        for _, child_8 in arg80[v150].FlashAttachment:GetChildren() do
+                            local v151 = ReturnNS
+                            v152 = if not v140 then 0.5 else 0
+                            child_8.Size = v151(v152)
+                        end
+
+                        for _, child_9 in arg80[v150].SmokeAttachment:GetChildren() do
+                            local v153 = ReturnNS
+                            v152 = if not v140 then 0.55 else 0
+                            child_9.Size = v153(v152)
+                        end
+
+                        local Light_2 = arg80[v150].Light
+                        Light_2.Brightness = if not v140 then 0.9 else 0
+                    end
+                end)
+            end
+        end)()
+        local v155 = "FirePartL"
+        coroutine.wrap(function() -- line: 1124
+            -- upvalues:
+            --  [1] arg80 (ref)
+            --  [2] v155 (copy)
+            --  [3] ReturnNS (copy)
+            --  [4] v140 (copy)
+
+            if arg80:WaitForChild(v155, 10) then
+                pcall(function() -- line: 1126
+                    -- upvalues:
+                    --  [1] arg80 (ref)
+                    --  [2] v155 (ref)
+                    --  [3] ReturnNS (ref)
+                    --  [4] v140 (ref)
+
+                    if
+                        arg80[v155]:FindFirstChild("FlashAttachment")
+                        and arg80[v155]:FindFirstChild("SmokeAttachment")
+                        and arg80[v155]:FindFirstChild("Light")
+                    then
+                        local v157
+
+                        for _, child_10 in arg80[v155].FlashAttachment:GetChildren() do
+                            local v156 = ReturnNS
+                            v157 = if not v140 then 0.5 else 0
+                            child_10.Size = v156(v157)
+                        end
+
+                        for _, child_11 in arg80[v155].SmokeAttachment:GetChildren() do
+                            local v158 = ReturnNS
+                            v157 = if not v140 then 0.55 else 0
+                            child_11.Size = v158(v157)
+                        end
+
+                        local Light_3 = arg80[v155].Light
+                        Light_3.Brightness = if not v140 then 0.9 else 0
+                    end
+                end)
+            end
+        end)()
+        coroutine.wrap(function() -- line: 1139
+            -- upvalues:
+            --  [1] arg80 (ref)
+            --  [2] ReturnNS (copy)
+            --  [3] v140 (copy)
+
+            if arg80:WaitForChild("FirePartSuppressed", 10) then
+                pcall(function() -- line: 1141
+                    -- upvalues:
+                    --  [1] arg80 (ref)
+                    --  [2] ReturnNS (ref)
+                    --  [3] v140 (ref)
+
+                    if
+                        arg80.FirePartSuppressed:FindFirstChild("SmokeAttachment")
+                        and arg80.FirePartSuppressed:FindFirstChild("Light")
+                    then
+                        for _, child_12 in arg80.FirePartSuppressed.SmokeAttachment:GetChildren() do
+                            local v160 = ReturnNS
+                            local v161 = if not v140 then 0.55 else 0
+                            child_12.Size = v160(v161)
+                        end
+
+                        local Light_4 = arg80.FirePartSuppressed.Light
+                        Light_4.Brightness = if not v140 then 0.9 else 0
+                    end
+                end)
+            end
+        end)()
+    end)()
+end
+
+function AnyCharacterAdded(arg83, arg84) -- line: 1152
+    -- upvalues:
+    --  [1] t_36 (copy)
+    --  [2] t_37 (copy)
+
+    if t_36[arg83] then
+        t_36[arg83]:Disconnect()
+    end
+
+    t_36[arg83] = nil
+
+    local function CheckItem(arg85) -- line: 1154
+        -- upvalues:
+        --  [1] t_37 (ref)
+        --  [2] arg83 (copy)
+        --  [3] arg84 (copy)
+
+        if arg85:IsA("Model") and (table.find(t_37, arg85.Name) or string.find(
+            arg85.Name,
+            "Grenade"
+        )) then
+            SetForPlayer(arg83, arg84, arg85)
+        end
+    end
+
+    t_36[arg83] = arg84.ChildAdded:Connect(function(child_14: Instance) -- line: 1159
+        -- upvalues:
+        --  [1] CheckItem (copy)
+
+        CheckItem(child_14)
+    end)
+
+    for _, child_13 in arg84:GetChildren() do
+        CheckItem(child_13)
+    end
+end
+
+RunService.RenderStepped:Connect(function(_) -- line: 1167
+    -- upvalues:
+    --  [1] Focused (ref)
+    --  [2] GetViewmodel_m (copy)
+    --  [3] Players (copy)
+
+    if Focused ~= GetViewmodel_m.Focused then
+        Focused = GetViewmodel_m.Focused
+
+        for _, val_11 in Players:GetPlayers() do
+            if val_11.Character then
+                SetForPlayer(val_11, val_11.Character)
+            end
+        end
+    end
+end)
+
+if LocalPlayer.Character then
+    AnyCharacterAdded(LocalPlayer, LocalPlayer.Character)
+end
+
+LocalPlayer.CharacterAdded:Connect(function(character_1: Model) -- line: 1179
+    -- upvalues:
+    --  [1] LocalPlayer (copy)
+
+    AnyCharacterAdded(LocalPlayer, character_1)
+end)
+local t_39 = {}
+
+for _, val_12 in Players:GetPlayers() do
+    if val_12 ~= LocalPlayer then
+        if val_12.Character then
+            AnyCharacterAdded(val_12, val_12.Character)
+        end
+
+        t_39[val_12] = val_12.CharacterAdded:Connect(function(character_2: Model) -- line: 1190
+            -- upvalues:
+            --  [1] val_12 (copy)
+
+            AnyCharacterAdded(val_12, character_2)
+        end)
+    end
+end
+
+Players.PlayerAdded:Connect(function(player: Player) -- line: 1196
+    -- upvalues:
+    --  [1] t_39 (copy)
+
+    t_39[player] = player.CharacterAdded:Connect(function(character: Model) -- line: 1197
+        -- upvalues:
+        --  [1] player (copy)
+
+        AnyCharacterAdded(player, character)
+    end)
+end)
+Players.PlayerRemoving:Connect(function(arg92) -- line: 1202
+    -- upvalues:
+    --  [1] t_39 (copy)
+    --  [2] t_36 (copy)
+
+    if t_39[arg92] then
+        t_39[arg92]:Disconnect()
+    end
+
+    t_39[arg92] = nil
+
+    if t_36[arg92] then
+        t_36[arg92]:Disconnect()
+    end
+
+    t_36[arg92] = nil
+end)
+
+return t
